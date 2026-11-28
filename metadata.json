@@ -1,0 +1,6 @@
+{
+  "name": "לוח משמרות QA ותמיכה",
+  "description": "מערכת מודרנית בעברית לניהול לוח תורניות משמרות תמיכה ובדיקות (QA) ויומן בדיקות משותף לצוותי הפיתוח.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

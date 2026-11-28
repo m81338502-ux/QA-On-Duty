@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Heebo", system-ui, -apple-system, sans-serif;
+  --font-display: "Rubik", "Heebo", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --color-slate-50: #0b1220;
+    --color-slate-100: #111827;
+    --color-slate-200: #1f2937;
+    --color-slate-300: #334155;
+    --color-slate-400: #64748b;
+    --color-slate-500: #94a3b8;
+    --color-slate-600: #cbd5e1;
+    --color-slate-700: #e2e8f0;
+    --color-slate-800: #f1f5f9;
+    --color-slate-900: #f8fafc;
+
+    --color-blue-50: #172554;
+    --color-blue-100: #1e3a8a;
+    --color-blue-200: #1e40af;
+    --color-blue-600: #60a5fa;
+    --color-blue-700: #93c5fd;
+    --color-blue-800: #bfdbfe;
+    --color-blue-900: #dbeafe;
+
+    --color-emerald-50: #052e2b;
+    --color-emerald-100: #064e3b;
+    --color-emerald-200: #065f46;
+    --color-emerald-600: #34d399;
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-800: #a7f3d0;
+    --color-emerald-900: #d1fae5;
+
+    --color-amber-50: #451a03;
+    --color-amber-100: #78350f;
+    --color-amber-200: #92400e;
+    --color-amber-300: #b45309;
+    --color-amber-700: #fcd34d;
+    --color-amber-800: #fde68a;
+    --color-amber-900: #fef3c7;
+
+    --color-red-50: #450a0a;
+    --color-red-200: #7f1d1d;
+    --color-red-600: #f87171;
+    --color-red-700: #fca5a5;
+    --color-red-900: #fee2e2;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.dark [class~="bg-white"],
+.dark [class~="bg-white/95"] {
+  background-color: #111827;
+}
+
+.dark [class~="bg-slate-900"] {
+  background-color: #0f172a;
+}
+
+.dark [class~="bg-blue-600"] {
+  background-color: #2563eb;
+}
+
+.dark [class~="hover:bg-blue-700"]:hover {
+  background-color: #1d4ed8;
+}
+
+.dark [class~="bg-red-600"] {
+  background-color: #dc2626;
+}
+
+.dark [class~="hover:bg-red-700"]:hover {
+  background-color: #b91c1c;
+}
+
+.dark [data-theme-switch-thumb] {
+  background-color: #f8fafc;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
