@@ -85,8 +85,8 @@ export function ShiftSchedule({
   const [genStartDate, setGenStartDate] = useState(() => toDateKey(new Date()));
   const [genDaysCount, setGenDaysCount] = useState(14);
   const [genMode, setGenMode] = useState<'both' | ShiftType>('both');
+  const [genPeriod, setGenPeriod] = useState<'both' | 'morning' | 'evening'>('both');
   const [genSkipWeekend, setGenSkipWeekend] = useState(true);
-  const [genReplaceExisting, setGenReplaceExisting] = useState(false);
   const [genSelectedMembers, setGenSelectedMembers] = useState<string[]>(() =>
     teamMembers.filter((m) => m.active).map((m) => m.name)
   );
@@ -100,6 +100,11 @@ export function ShiftSchedule({
   const [pendingDeleteShift, setPendingDeleteShift] = useState<Shift | null>(
     null
   );
+  const [pendingRotation, setPendingRotation] = useState<{
+    shifts: Omit<Shift, 'id' | 'updatedAt'>[];
+    from: string;
+    to: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const todayKey = toDateKey(new Date());
@@ -229,66 +234,179 @@ export function ShiftSchedule({
       return;
     }
     const start = parseDateKey(genStartDate);
+    const hasNonFridayShifts = Array.from(
+      { length: genDaysCount },
+      (_, index) => addDays(start, index).getDay()
+    ).some((dayOfWeek) => dayOfWeek !== 5 && !(genSkipWeekend && dayOfWeek === 6));
+    if (
+      genMode !== 'oncall' &&
+      genPeriod === 'both' &&
+      hasNonFridayShifts &&
+      genSelectedMembers.length < 2
+    ) {
+      onNotify(
+        'ליצירת משמרות בוקר וערב יש לבחור לפחות שני עובדים.',
+        'error'
+      );
+      return;
+    }
     const newShifts: Omit<Shift, 'id' | 'updatedAt'>[] = [];
     let memberCursor = 0;
 
     for (let i = 0; i < genDaysCount; i++) {
       const current = addDays(start, i);
       const dayOfWeek = current.getDay();
-      if (genSkipWeekend && (dayOfWeek === 5 || dayOfWeek === 6)) {
+      if (genSkipWeekend && dayOfWeek === 6) {
         continue;
       }
       const dateKey = toDateKey(current);
-
-      if (genMode === 'both') {
-        const supportPerson =
-          genSelectedMembers[memberCursor % genSelectedMembers.length];
-        const qaPerson =
-          genSelectedMembers[(memberCursor + 1) % genSelectedMembers.length];
-        newShifts.push({
-          date: dateKey,
-          startTime: '08:30',
-          endTime: '17:30',
-          type: 'support',
-          assignees: [supportPerson],
-          notes: 'נוצר אוטומטית בסבב תורנויות',
-        });
-        newShifts.push({
-          date: dateKey,
-          startTime: '09:00',
-          endTime: '18:00',
-          type: 'qa',
-          assignees: [qaPerson],
-          notes: 'נוצר אוטומטית בסבב תורנויות',
-        });
-        memberCursor += 1;
-      } else {
+      if (dayOfWeek === 5) {
         const person =
           genSelectedMembers[memberCursor % genSelectedMembers.length];
+        const type: ShiftType = genMode === 'both' ? 'support' : genMode;
+        const isOnCall = type === 'oncall';
         newShifts.push({
           date: dateKey,
-          startTime: genMode === 'oncall' ? '00:00' : '08:30',
-          endTime: genMode === 'oncall' ? '23:59' : '17:30',
-          type: genMode,
+          startTime: isOnCall ? '00:00' : '08:30',
+          endTime: isOnCall ? '23:59' : '17:30',
+          type,
           assignees: [person],
-          notes: 'נוצר אוטומטית בסבב תורנויות',
+          notes: 'משמרת בוקר ביום שישי — נוצרה אוטומטית בסבב תורנויות',
         });
         memberCursor += 1;
+        continue;
+      }
+
+      const morningMember =
+        genSelectedMembers[memberCursor % genSelectedMembers.length];
+      const eveningMember =
+        genSelectedMembers[
+          (memberCursor + 1) % genSelectedMembers.length
+        ];
+
+      if (genMode === 'both') {
+        if (genPeriod === 'both' || genPeriod === 'morning') {
+          const supportPerson =
+            genPeriod === 'both'
+              ? morningMember
+              : genSelectedMembers[
+                  memberCursor % genSelectedMembers.length
+                ];
+          newShifts.push({
+            date: dateKey,
+            startTime: '08:30',
+            endTime: '17:30',
+            type: 'support',
+            assignees: [supportPerson],
+            notes: 'משמרת בוקר — נוצרה אוטומטית בסבב תורנויות',
+          });
+        }
+        if (genPeriod === 'both' || genPeriod === 'evening') {
+          const qaPerson =
+            genPeriod === 'both'
+              ? eveningMember
+              : genSelectedMembers[
+                  memberCursor % genSelectedMembers.length
+                ];
+          newShifts.push({
+            date: dateKey,
+            startTime: '17:30',
+            endTime: '23:59',
+            type: 'qa',
+            assignees: [qaPerson],
+            notes: 'משמרת ערב — נוצרה אוטומטית בסבב תורנויות',
+          });
+        }
+        memberCursor += genPeriod === 'both' ? 2 : 1;
+      } else {
+        if (genMode === 'oncall') {
+          const person =
+            genSelectedMembers[memberCursor % genSelectedMembers.length];
+          newShifts.push({
+            date: dateKey,
+            startTime: '00:00',
+            endTime: '23:59',
+            type: 'oncall',
+            assignees: [person],
+            notes: 'משמרת כוננות — נוצרה אוטומטית בסבב תורנויות',
+          });
+          memberCursor += 1;
+        } else {
+          if (genPeriod === 'both' || genPeriod === 'morning') {
+            const morningPerson =
+              genPeriod === 'both'
+                ? morningMember
+                : genSelectedMembers[
+                    memberCursor % genSelectedMembers.length
+                  ];
+            newShifts.push({
+              date: dateKey,
+              startTime: '08:30',
+              endTime: '17:30',
+              type: genMode,
+              assignees: [morningPerson],
+              notes: 'משמרת בוקר — נוצרה אוטומטית בסבב תורנויות',
+            });
+          }
+          if (genPeriod === 'both' || genPeriod === 'evening') {
+            const eveningPerson =
+              genPeriod === 'both'
+                ? eveningMember
+                : genSelectedMembers[
+                    memberCursor % genSelectedMembers.length
+                  ];
+            newShifts.push({
+              date: dateKey,
+              startTime: '17:30',
+              endTime: '23:59',
+              type: genMode,
+              assignees: [eveningPerson],
+              notes: 'משמרת ערב — נוצרה אוטומטית בסבב תורנויות',
+            });
+          }
+          memberCursor += genPeriod === 'both' ? 2 : 1;
+        }
       }
     }
 
-    const endDateKey = toDateKey(addDays(start, Math.max(0, genDaysCount - 1)));
-    const typesToReplace: ShiftType[] =
-      genMode === 'both' ? ['support', 'qa'] : [genMode];
+    if (newShifts.length === 0) {
+      onNotify(
+        'לא נוצרו משמרות בטווח שנבחר. יש לבדוק את התאריכים ואפשרות דילוג על סופי שבוע.',
+        'error'
+      );
+      return;
+    }
 
-    onBulkAddShifts(
-      newShifts,
-      genReplaceExisting
-        ? { from: genStartDate, to: endDateKey, types: typesToReplace }
-        : undefined
-    );
+    const endDateKey = toDateKey(addDays(start, Math.max(0, genDaysCount - 1)));
     setGeneratorOpen(false);
+    const existingShifts = shifts.filter(
+      (shift) => shift.date >= genStartDate && shift.date <= endDateKey
+    );
+    if (existingShifts.length > 0) {
+      setPendingRotation({
+        shifts: newShifts,
+        from: genStartDate,
+        to: endDateKey,
+      });
+      return;
+    }
+
+    onBulkAddShifts(newShifts);
     onNotify(`נוצרו ${newShifts.length} משמרות בסבב בהצלחה.`, 'success');
+  };
+
+  const handleConfirmRotation = () => {
+    if (!pendingRotation) return;
+    onBulkAddShifts(pendingRotation.shifts, {
+      from: pendingRotation.from,
+      to: pendingRotation.to,
+      types: ['support', 'qa', 'oncall'],
+    });
+    onNotify(
+      `המשמרות הקיימות בטווח נמחקו ונוצרו ${pendingRotation.shifts.length} משמרות חדשות.`,
+      'success'
+    );
+    setPendingRotation(null);
   };
 
   const handleOpenSwap = () => {
@@ -1096,7 +1214,7 @@ export function ShiftSchedule({
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  <option value="both">משמרת תמיכה + משמרת בדיקות QA לכל יום</option>
+                  <option value="both">משמרת בוקר (תמיכה) + משמרת ערב (QA)</option>
                   <option value="support">משמרת תמיכה בלבד</option>
                   <option value="qa">משמרת בדיקות QA בלבד</option>
                   <option value="oncall">משמרת כוננות בלבד</option>
@@ -1104,9 +1222,33 @@ export function ShiftSchedule({
               </div>
 
               <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  משמרות לייצור
+                </label>
+                <select
+                  value={genPeriod}
+                  onChange={(e) =>
+                    setGenPeriod(
+                      e.target.value as 'both' | 'morning' | 'evening'
+                    )
+                  }
+                  disabled={genMode === 'oncall'}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option value="both">בוקר וערב (ברירת מחדל)</option>
+                  <option value="morning">בוקר בלבד</option>
+                  <option value="evening">ערב בלבד</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   חברי הצוות המשתתפים בסבב
                 </label>
+                <p className="mb-2 text-xs text-slate-500">
+                  השמות כוללים את כל חברי הצוות. בבחירת בוקר וערב, העובדים יתחלפו
+                  בסבב ובכל יום ישובצו שני עובדים שונים.
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {teamMembers.map((member) => {
                     const checked = genSelectedMembers.includes(member.name);
@@ -1117,7 +1259,7 @@ export function ShiftSchedule({
                         onClick={() =>
                           setGenSelectedMembers((prev) =>
                             checked
-                              ? prev.filter((n) => n !== member.name)
+                              ? prev.filter((name) => name !== member.name)
                               : [...prev, member.name]
                           )
                         }
@@ -1128,6 +1270,11 @@ export function ShiftSchedule({
                         }`}
                       >
                         {member.name}
+                        {!member.active && (
+                          <span className="ms-1 text-slate-400">
+                            (לא בסבב)
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1142,17 +1289,11 @@ export function ShiftSchedule({
                     onChange={(e) => setGenSkipWeekend(e.target.checked)}
                     className="rounded border-slate-300 text-blue-600"
                   />
-                  <span>דלג על ימי שישי ושבת</span>
+                  <span>דלג על ימי שבת</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={genReplaceExisting}
-                    onChange={(e) => setGenReplaceExisting(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600"
-                  />
-                  <span>החלף משמרות קיימות מאותם סוגים בטווח התאריכים שנבחר</span>
-                </label>
+                <p className="text-slate-500">
+                  בימי שישי תיווצר תמיד משמרת בוקר אחת עם עובד אחד.
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
@@ -1275,6 +1416,22 @@ export function ShiftSchedule({
           setPendingDeleteShift(null);
         }}
         onCancel={() => setPendingDeleteShift(null)}
+      />
+      <ConfirmModal
+        isOpen={Boolean(pendingRotation)}
+        title="החלפת משמרות בטווח שנבחר"
+        description={
+          pendingRotation
+            ? `כבר קיימות משמרות בין ${formatShortDate(
+                pendingRotation.from
+              )} ל-${formatShortDate(
+                pendingRotation.to
+              )}. אישור ימחק את כל המשמרות בתאריכים האלה ויצור ${pendingRotation.shifts.length} משמרות חדשות.`
+            : ''
+        }
+        confirmLabel="מחק וצור סבב"
+        onConfirm={handleConfirmRotation}
+        onCancel={() => setPendingRotation(null)}
       />
     </section>
   );
